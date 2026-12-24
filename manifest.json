@@ -1,0 +1,19 @@
+{
+  "name": "代码审计靶场 (Code Audit Dojo)",
+  "short_name": "代码审计靶场",
+  "description": "面向财务审计与零基础学习者的离线代码审阅训练 PWA：Excel 类比点读、视觉降噪、彩色缩进轨道与代码排雷。",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#f8fafc",
+  "theme_color": "#2563eb",
+  "icons": [
+    {
+      "src": "./icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#f8fafc" id="meta-theme-color" />
+  <meta name="description" content="面向财务审计与零基础学习者的代码审计靶场：点词查 Excel 类比、彩色缩进轨道、逻辑拆解与代码排雷训练。" />
+  <title>代码审计靶场 · Code Audit Dojo</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="./icons/icon.svg" />
+  <link rel="apple-touch-icon" href="./icons/icon.svg" />
+  <link rel="stylesheet" href="./css/style.css" />
+</head>
+<body>
+  <!-- PWA 联网检测到新题库/新版本时的轻提示条 -->
+  <div id="update-banner" class="update-banner hidden" role="status">
+    <span>检测到最新题库与词典</span>
+    <button id="btn-reload-app" type="button" class="btn-link">点击刷新</button>
+  </div>
+
+  <!-- 唯一一行极简顶栏 -->
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand-group">
+        <span class="brand-title">代码审计靶场</span>
+        <span id="progress-label" class="progress-label">1 / 10</span>
+        <div class="progress-track" aria-hidden="true">
+          <div id="progress-fill" class="progress-fill" style="width: 10%"></div>
+        </div>
+      </div>
+
+      <nav class="top-actions" aria-label="视图控制">
+        <button id="btn-plain" type="button" class="pill-btn" aria-pressed="false" title="显示或隐藏每行代码的白话翻译">逐行白话</button>
+        <button id="btn-noise" type="button" class="pill-btn is-active" aria-pressed="true" title="淡化括号引号等符号，突出高危审计词">降噪已开</button>
+        <button id="btn-wrong-only" type="button" class="pill-btn" aria-pressed="false" title="仅刷错题本中的题目">仅错题</button>
+        <button id="btn-theme" type="button" class="icon-btn" title="切换深浅护眼主题" aria-label="切换深浅主题">🌙</button>
+        <button id="btn-list" type="button" class="pill-btn" title="打开题目目录">题库</button>
+      </nav>
+    </div>
+  </header>
+
+  <!-- 主工作区：默认居中安静画布；PC/折叠屏展开态点词时右侧优雅展开点读卡 -->
+  <main id="workspace" class="workspace">
+    <div class="stage-column">
+      <!-- 空错题本提示 -->
+      <section id="empty-wrong-state" class="card empty-state hidden">
+        <h2>错题本是空的</h2>
+        <p>目前没有记录在案的错题，或者你已经把所有错题全部攻克了。</p>
+        <button id="btn-exit-wrong" type="button" class="primary-btn">回到全部题目</button>
+      </section>
+
+      <!-- 正常刷题容器 -->
+      <article id="question-view" class="question-view">
+        <!-- 极简题干 -->
+        <section class="question-head">
+          <div class="meta-row">
+            <span id="q-category" class="tag">静默吞错</span>
+            <span id="q-mode-badge" class="mode-text">代码排雷 · 点击有问题的一行</span>
+            <span id="q-status-pill" class="status-pill hidden">已通关</span>
+          </div>
+          <h1 id="q-title" class="q-title"></h1>
+          <p id="q-scenario" class="q-scenario"></p>
+        </section>
+
+        <!-- 代码靶场卡片 -->
+        <section class="card code-card">
+          <div id="code-box" class="code-box noise-on" role="list"></div>
+
+          <!-- Diff 审批模式操作栏（仅第 9–10 题显示） -->
+          <div id="diff-actions" class="diff-actions hidden"></div>
+
+          <!-- 代码底部极简轨道图例 + 为什么这么写按钮 -->
+          <div class="code-footer">
+            <div id="rail-legend" class="rail-legend"></div>
+            <button id="btn-logic" type="button" class="text-btn" aria-expanded="false">
+              为什么这么写 ▾
+            </button>
+          </div>
+        </section>
+
+        <!-- 按需展开：这段代码的书写逻辑拆解（默认收起） -->
+        <section id="logic-panel" class="card logic-panel hidden" aria-label="代码书写逻辑拆解"></section>
+
+        <!-- 按需展开：排雷/审批判定解析台（未提交前隐藏） -->
+        <section id="result-panel" class="card result-panel hidden" aria-live="polite"></section>
+
+        <!-- 底部简洁翻题栏 -->
+        <footer class="nav-footer">
+          <button id="btn-prev" type="button" class="ghost-btn">← 上一题</button>
+          <span id="stats-summary" class="stats-summary"></span>
+          <button id="btn-next" type="button" class="primary-btn">下一题 →</button>
+        </footer>
+      </article>
+    </div>
+
+    <!-- PC / 折叠屏展开态（>=680px）右侧点读卡（未点词时收起，不占空框） -->
+    <aside id="side-dict" class="side-dict hidden" aria-label="Excel 类比点读卡">
+      <div class="card dict-card">
+        <div class="dict-header">
+          <div class="dict-title-wrap">
+            <span id="side-dict-word" class="code-chip"></span>
+            <span class="dict-sub">Excel 类比点读</span>
+          </div>
+          <button id="btn-close-side-dict" type="button" class="close-btn" aria-label="关闭点读卡">关闭</button>
+        </div>
+        <div id="side-dict-body" class="dict-body"></div>
+      </div>
+    </aside>
+  </main>
+
+  <!-- 手机竖屏（<680px）底部抽屉点读卡 -->
+  <div id="sheet-backdrop" class="backdrop hidden"></div>
+  <aside id="bottom-sheet" class="bottom-sheet hidden" aria-label="Excel 类比点读抽屉">
+    <div class="sheet-handle" aria-hidden="true"></div>
+    <div class="dict-header">
+      <div class="dict-title-wrap">
+        <span id="sheet-dict-word" class="code-chip"></span>
+        <span class="dict-sub">Excel 类比点读</span>
+      </div>
+      <button id="btn-close-sheet" type="button" class="close-btn" aria-label="关闭抽屉">关闭</button>
+    </div>
+    <div id="sheet-dict-body" class="dict-body"></div>
+  </aside>
+
+  <!-- 题库目录抽屉 -->
+  <div id="list-backdrop" class="backdrop hidden"></div>
+  <aside id="list-drawer" class="list-drawer hidden" aria-label="题库目录">
+    <div class="drawer-header">
+      <div>
+        <h2 class="drawer-title">全部实战题库</h2>
+        <p id="drawer-stats" class="drawer-sub"></p>
+      </div>
+      <button id="btn-close-list" type="button" class="close-btn">关闭</button>
+    </div>
+    <div id="question-list" class="question-list"></div>
+    <div class="drawer-footer">
+      <button id="btn-reset-progress" type="button" class="danger-link">重置练习进度</button>
+    </div>
+  </aside>
+
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>
