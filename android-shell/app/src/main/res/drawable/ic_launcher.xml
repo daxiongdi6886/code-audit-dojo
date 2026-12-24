@@ -4,20 +4,38 @@
     android:height="108dp"
     android:viewportWidth="128"
     android:viewportHeight="128">
+    <!-- 黑曜终端背景 -->
     <path
-        android:fillColor="#2563EB"
-        android:pathData="M28,0 L100,0 A28,28 0 0 1 128,28 L128,100 A28,28 0 0 1 100,128 L28,128 A28,28 0 0 1 0,100 L0,28 A28,28 0 0 1 28,0 Z" />
+        android:fillColor="#0F172A"
+        android:pathData="M0,0 L128,0 L128,128 L0,128 Z" />
+    <!-- 顶部终端栏微亮衬底 -->
+    <path
+        android:fillColor="#1E293B"
+        android:pathData="M0,0 L128,0 L128,39 L0,39 Z" />
+    <!-- 顶部分隔线 -->
+    <path
+        android:fillColor="#334155"
+        android:pathData="M0,38.5 L128,38.5 L128,40 L0,40 Z" />
+    <!-- 顶部三颗终端窗口圆点（红/黄/绿） -->
+    <path
+        android:fillColor="#F87171"
+        android:pathData="M26,24 m-4.5,0 a4.5,4.5 0 1,0 9,0 a4.5,4.5 0 1,0 -9,0" />
+    <path
+        android:fillColor="#FBBF24"
+        android:pathData="M40,24 m-4.5,0 a4.5,4.5 0 1,0 9,0 a4.5,4.5 0 1,0 -9,0" />
+    <path
+        android:fillColor="#34D399"
+        android:pathData="M54,24 m-4.5,0 a4.5,4.5 0 1,0 9,0 a4.5,4.5 0 1,0 -9,0" />
+    <!-- 荧光绿命令提示符 > -->
     <path
         android:fillColor="#00000000"
-        android:strokeColor="#FFFFFF"
-        android:strokeWidth="6"
-        android:strokeLineJoin="round"
-        android:pathData="M64,22 L98,35 L98,62 C98,83 83,99 64,108 C45,99 30,83 30,62 L30,35 Z" />
-    <path
-        android:fillColor="#00000000"
-        android:strokeColor="#FFFFFF"
-        android:strokeWidth="5.5"
+        android:strokeColor="#34D399"
+        android:strokeWidth="11"
         android:strokeLineCap="round"
         android:strokeLineJoin="round"
-        android:pathData="M52,56 L42,64 L52,72 M76,56 L86,64 L76,72 M67,52 L61,76" />
+        android:pathData="M28,58 L54,76 L28,94" />
+    <!-- 纯白下划线光标 _ -->
+    <path
+        android:fillColor="#F8FAFC"
+        android:pathData="M69,86 L95,86 A5,5 0 0 1 100,91 A5,5 0 0 1 95,96 L69,96 A5,5 0 0 1 64,91 A5,5 0 0 1 69,86 Z" />
 </vector>
