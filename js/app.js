@@ -2,7 +2,7 @@ import { DICTIONARY, DICT_KEYS_SORTED } from "./dictionary.js";
 import { QUESTIONS } from "./questions.js";
 import { LESSONS } from "./lessons.js";
 
-const APP_VERSION = "v1.4.0";
+const APP_VERSION = "v1.4.1";
 const STORAGE_KEY = "code_audit_dojo_state_v1";
 
 const DEFAULT_STATE = {
