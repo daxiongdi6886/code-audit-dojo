@@ -1,4 +1,4 @@
-const CACHE_VERSION = "code-audit-dojo-v1.0.5";
+const CACHE_VERSION = "code-audit-dojo-v1.1.0";
 const PRECACHE_ASSETS = [
   "./",
   "./index.html",
@@ -46,6 +46,11 @@ self.addEventListener("fetch", (event) => {
   if (event.request.method !== "GET") return;
   const reqUrl = new URL(event.request.url);
   if (reqUrl.origin !== self.location.origin) return;
+
+  // version.json 永远直连网络检测最新版本，绝对不走本地缓存
+  if (reqUrl.pathname.endsWith("/version.json")) {
+    return;
+  }
 
   event.respondWith(
     caches.open(CACHE_VERSION).then(async (cache) => {

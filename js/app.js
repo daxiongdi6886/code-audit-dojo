@@ -1,7 +1,7 @@
 import { DICTIONARY, DICT_KEYS_SORTED } from "./dictionary.js";
 import { QUESTIONS } from "./questions.js";
 
-const APP_VERSION = "v1.0.5";
+const APP_VERSION = "v1.1.0";
 const STORAGE_KEY = "code_audit_dojo_state_v1";
 
 const DEFAULT_STATE = {
@@ -20,6 +20,8 @@ let diffSolved = false;
 let showRejectPicker = false;
 let pinnedScopeId = null;
 let logicExpanded = false;
+let pendingRemoteVersion = null;
+let dismissedVersion = null;
 
 // DOM 引用
 const $ = (id) => document.getElementById(id);
@@ -67,6 +69,13 @@ const els = {
   btnResetProgress: $("btn-reset-progress"),
   updateBanner: $("update-banner"),
   btnReloadApp: $("btn-reload-app"),
+  updateModalBackdrop: $("update-modal-backdrop"),
+  updateModal: $("update-modal"),
+  updateModalTitle: $("update-modal-title"),
+  updateModalMeta: $("update-modal-meta"),
+  updateModalNotes: $("update-modal-notes"),
+  btnUpdateLater: $("btn-update-later"),
+  btnUpdateNow: $("btn-update-now"),
   metaThemeColor: $("meta-theme-color")
 };
 
@@ -892,22 +901,35 @@ function bindGlobalEvents() {
 
   els.btnForceUpdate.addEventListener("click", async () => {
     const btn = els.btnForceUpdate;
-    btn.textContent = "正在拉取最新版…";
+    const oldText = btn.textContent;
+    btn.textContent = "正在检查…";
     btn.disabled = true;
-    try {
-      if ("caches" in window) {
-        const keys = await caches.keys();
-        await Promise.all(keys.map((k) => caches.delete(k)));
-      }
-      if ("serviceWorker" in navigator) {
-        const regs = await navigator.serviceWorker.getRegistrations();
-        await Promise.all(regs.map((r) => r.unregister()));
-      }
-    } catch {
-      // 忽略清理异常，直接带时间戳强刷
+    const info = await checkRemoteVersion({ manual: true });
+    btn.disabled = false;
+    if (!info) {
+      btn.textContent = "网络未连接";
+      setTimeout(() => { btn.textContent = oldText; }, 1800);
+    } else if (info.version === APP_VERSION) {
+      btn.textContent = `已是最新 (${APP_VERSION})`;
+      setTimeout(() => { btn.textContent = oldText; }, 2200);
+    } else {
+      btn.textContent = oldText;
+      closeListDrawer();
     }
-    const base = window.location.origin + window.location.pathname;
-    window.location.replace(`${base}?refresh=${Date.now()}`);
+  });
+
+  els.btnUpdateLater.addEventListener("click", () => {
+    if (pendingRemoteVersion) dismissedVersion = pendingRemoteVersion.version;
+    closeUpdateModal();
+  });
+
+  els.updateModalBackdrop.addEventListener("click", () => {
+    if (pendingRemoteVersion) dismissedVersion = pendingRemoteVersion.version;
+    closeUpdateModal();
+  });
+
+  els.btnUpdateNow.addEventListener("click", () => {
+    applyAppUpdate(pendingRemoteVersion ? pendingRemoteVersion.version : "");
   });
 
   els.btnResetProgress.addEventListener("click", () => {
@@ -922,7 +944,7 @@ function bindGlobalEvents() {
   });
 
   els.btnReloadApp.addEventListener("click", () => {
-    window.location.reload();
+    applyAppUpdate(pendingRemoteVersion ? pendingRemoteVersion.version : "");
   });
 
   // 窗口在手机与折叠屏展开态之间切换时自动收起旧点读容器
@@ -937,12 +959,70 @@ function bindGlobalEvents() {
   });
 }
 
+function showUpdateModal(info) {
+  pendingRemoteVersion = info;
+  els.updateModalTitle.textContent = `发现新版本 ${info.version}`;
+  els.updateModalMeta.textContent = `当前版本 ${APP_VERSION} → 最新版本 ${info.version}${info.date ? `（${info.date}）` : ""}`;
+  const notes = Array.isArray(info.notes) && info.notes.length
+    ? info.notes
+    : ["包含最新题库、词典或界面体验优化"];
+  els.updateModalNotes.innerHTML = notes.map((n) => `<li>${escapeHtml(n)}</li>`).join("");
+  els.btnUpdateNow.textContent = "立即更新";
+  els.btnUpdateNow.disabled = false;
+  els.updateModalBackdrop.classList.remove("hidden");
+  els.updateModal.classList.remove("hidden");
+}
+
+function closeUpdateModal() {
+  els.updateModalBackdrop.classList.add("hidden");
+  els.updateModal.classList.add("hidden");
+}
+
+async function applyAppUpdate(targetVer) {
+  els.btnUpdateNow.textContent = "正在更新…";
+  els.btnUpdateNow.disabled = true;
+  try {
+    if ("caches" in window) {
+      const keys = await caches.keys();
+      await Promise.all(keys.map((k) => caches.delete(k)));
+    }
+    if ("serviceWorker" in navigator) {
+      const regs = await navigator.serviceWorker.getRegistrations();
+      await Promise.all(regs.map((r) => r.unregister()));
+    }
+  } catch {
+    // 忽略清理异常，继续强制刷新
+  }
+  const base = window.location.origin + window.location.pathname;
+  const verTag = targetVer ? `v=${encodeURIComponent(targetVer)}&` : "";
+  window.location.replace(`${base}?${verTag}t=${Date.now()}`);
+}
+
+async function checkRemoteVersion({ manual = false } = {}) {
+  try {
+    const res = await fetch(`./version.json?t=${Date.now()}`, { cache: "no-store" });
+    if (!res.ok) return null;
+    const info = await res.json();
+    if (!info || !info.version) return null;
+    if (info.version !== APP_VERSION) {
+      if (manual || dismissedVersion !== info.version) {
+        showUpdateModal(info);
+      } else {
+        els.updateBanner.classList.remove("hidden");
+      }
+    }
+    return info;
+  } catch {
+    return null;
+  }
+}
+
 function registerServiceWorker() {
   if (!("serviceWorker" in navigator)) return;
 
   navigator.serviceWorker.addEventListener("message", (event) => {
     if (event.data && event.data.type === "DOJO_CONTENT_UPDATED") {
-      els.updateBanner.classList.remove("hidden");
+      checkRemoteVersion();
     }
   });
 
@@ -956,7 +1036,7 @@ function registerServiceWorker() {
           if (!newWorker) return;
           newWorker.addEventListener("statechange", () => {
             if (newWorker.state === "installed" && navigator.serviceWorker.controller) {
-              els.updateBanner.classList.remove("hidden");
+              checkRemoteVersion();
             }
           });
         });
@@ -964,6 +1044,16 @@ function registerServiceWorker() {
       .catch(() => {
         // file:// 直接双击打开时浏览器不允许注册 SW，静默跳过
       });
+
+    // 打开 App 后自动静默比对一次线上版本，有新版立即弹确认更新框
+    setTimeout(() => checkRemoteVersion(), 600);
+  });
+
+  // 手机 App 从后台切回前台时也自动检查一次新版本
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") {
+      checkRemoteVersion();
+    }
   });
 }
 
