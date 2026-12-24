@@ -1,4 +1,4 @@
-const CACHE_VERSION = "code-audit-dojo-v1.0.1";
+const CACHE_VERSION = "code-audit-dojo-v1.0.2";
 const PRECACHE_ASSETS = [
   "./",
   "./index.html",
@@ -19,34 +19,55 @@ self.addEventListener("install", (event) => {
 
 self.addEventListener("activate", (event) => {
   event.waitUntil(
-    caches.keys().then((keys) =>
-      Promise.all(
-        keys
-          .filter((key) => key !== CACHE_VERSION)
-          .map((key) => caches.delete(key))
+    caches.keys()
+      .then((keys) =>
+        Promise.all(
+          keys
+            .filter((key) => key !== CACHE_VERSION)
+            .map((key) => caches.delete(key))
+        )
       )
-    ).then(() => self.clients.claim())
+      .then(() => self.clients.claim())
   );
 });
 
-// 联网优先（Network-First），确保每次推到 GitHub Pages 后用户下次打开自动拉取最新题库；
-// 断网或弱网时无缝回退到本地预缓存，保障 100% 离线可用。
+// 瞬开优先 + 后台静默拉新（Stale-While-Revalidate）：
+// 1. 打开 App 时立刻从本地缓存 0 延迟秒出界面，彻底消除跨海连 GitHub 的白屏等待；
+// 2. 同时在后台悄悄拉取最新版写回缓存，若发现内容变化则通知页面弹出刷新横条。
 self.addEventListener("fetch", (event) => {
   if (event.request.method !== "GET") return;
   const reqUrl = new URL(event.request.url);
   if (reqUrl.origin !== self.location.origin) return;
 
   event.respondWith(
-    fetch(event.request)
-      .then((networkRes) => {
-        if (networkRes && networkRes.ok) {
-          const clone = networkRes.clone();
-          caches.open(CACHE_VERSION).then((cache) => cache.put(event.request, clone));
-        }
-        return networkRes;
-      })
-      .catch(() =>
-        caches.match(event.request).then((cached) => cached || caches.match("./index.html"))
-      )
+    caches.open(CACHE_VERSION).then(async (cache) => {
+      const cached = await cache.match(event.request, { ignoreSearch: true });
+
+      const networkPromise = fetch(event.request)
+        .then(async (networkRes) => {
+          if (networkRes && networkRes.ok) {
+            const clone = networkRes.clone();
+            let changed = false;
+            if (cached) {
+              const oldEtag = cached.headers.get("etag");
+              const newEtag = networkRes.headers.get("etag");
+              const oldLen = cached.headers.get("content-length");
+              const newLen = networkRes.headers.get("content-length");
+              if ((oldEtag && newEtag && oldEtag !== newEtag) || (oldLen && newLen && oldLen !== newLen)) {
+                changed = true;
+              }
+            }
+            await cache.put(event.request, clone);
+            if (changed) {
+              const clients = await self.clients.matchAll({ type: "window" });
+              clients.forEach((client) => client.postMessage({ type: "DOJO_CONTENT_UPDATED" }));
+            }
+          }
+          return networkRes;
+        })
+        .catch(() => cached || cache.match("./index.html"));
+
+      return cached || networkPromise;
+    })
   );
 });

@@ -917,6 +917,13 @@ function bindGlobalEvents() {
 
 function registerServiceWorker() {
   if (!("serviceWorker" in navigator)) return;
+
+  navigator.serviceWorker.addEventListener("message", (event) => {
+    if (event.data && event.data.type === "DOJO_CONTENT_UPDATED") {
+      els.updateBanner.classList.remove("hidden");
+    }
+  });
+
   window.addEventListener("load", () => {
     navigator.serviceWorker
       .register("./sw.js")
