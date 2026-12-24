@@ -1,7 +1,7 @@
 import { DICTIONARY, DICT_KEYS_SORTED } from "./dictionary.js";
 import { QUESTIONS } from "./questions.js";
 
-const APP_VERSION = "v1.0.4";
+const APP_VERSION = "v1.0.5";
 const STORAGE_KEY = "code_audit_dojo_state_v1";
 
 const DEFAULT_STATE = {
@@ -63,6 +63,7 @@ const els = {
   drawerStats: $("drawer-stats"),
   questionList: $("question-list"),
   btnCloseList: $("btn-close-list"),
+  btnForceUpdate: $("btn-force-update"),
   btnResetProgress: $("btn-reset-progress"),
   updateBanner: $("update-banner"),
   btnReloadApp: $("btn-reload-app"),
@@ -888,6 +889,26 @@ function bindGlobalEvents() {
   els.btnList.addEventListener("click", openListDrawer);
   els.btnCloseList.addEventListener("click", closeListDrawer);
   els.listBackdrop.addEventListener("click", closeListDrawer);
+
+  els.btnForceUpdate.addEventListener("click", async () => {
+    const btn = els.btnForceUpdate;
+    btn.textContent = "正在拉取最新版…";
+    btn.disabled = true;
+    try {
+      if ("caches" in window) {
+        const keys = await caches.keys();
+        await Promise.all(keys.map((k) => caches.delete(k)));
+      }
+      if ("serviceWorker" in navigator) {
+        const regs = await navigator.serviceWorker.getRegistrations();
+        await Promise.all(regs.map((r) => r.unregister()));
+      }
+    } catch {
+      // 忽略清理异常，直接带时间戳强刷
+    }
+    const base = window.location.origin + window.location.pathname;
+    window.location.replace(`${base}?refresh=${Date.now()}`);
+  });
 
   els.btnResetProgress.addEventListener("click", () => {
     if (window.confirm("确定要清空所有通关记录与错题本吗？")) {
