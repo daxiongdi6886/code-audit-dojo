@@ -2,7 +2,7 @@ import { DICTIONARY, DICT_KEYS_SORTED } from "./dictionary.js";
 import { QUESTIONS } from "./questions.js";
 import { LESSONS } from "./lessons.js";
 
-const APP_VERSION = "v1.3.0";
+const APP_VERSION = "v1.3.1";
 const STORAGE_KEY = "code_audit_dojo_state_v1";
 
 const DEFAULT_STATE = {
@@ -517,7 +517,6 @@ function renderAll() {
   els.emptyWrongState.classList.add("hidden");
   els.questionView.classList.remove("hidden");
 
-  const passedCount = state.passedIds.length;
   els.progressLabel.textContent = `已通关 ${passedCount} / ${QUESTIONS.length}`;
   els.progressFill.style.width = `${Math.round((passedCount / QUESTIONS.length) * 100)}%`;
 
