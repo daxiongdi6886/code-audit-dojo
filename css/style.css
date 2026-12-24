@@ -907,6 +907,7 @@ button {
 .stats-summary {
   font-size: 12.5px;
   color: var(--text-muted);
+  white-space: nowrap;
 }
 
 .primary-btn {
@@ -916,6 +917,8 @@ button {
   color: var(--primary-text);
   font-size: 13.5px;
   font-weight: 500;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .primary-btn:hover {
@@ -929,6 +932,8 @@ button {
   background: var(--surface);
   color: var(--text);
   font-size: 13.5px;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .ghost-btn:disabled,
@@ -1242,5 +1247,34 @@ button {
 
   .side-dict {
     display: none !important;
+  }
+
+  .nav-footer {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    grid-template-areas:
+      "stats stats"
+      "prev next";
+    gap: 10px;
+    padding-top: 8px;
+  }
+
+  .nav-footer .stats-summary {
+    grid-area: stats;
+    text-align: center;
+  }
+
+  .nav-footer #btn-prev {
+    grid-area: prev;
+    width: 100%;
+    text-align: center;
+    padding: 11px 12px;
+  }
+
+  .nav-footer #btn-next {
+    grid-area: next;
+    width: 100%;
+    text-align: center;
+    padding: 11px 12px;
   }
 }
