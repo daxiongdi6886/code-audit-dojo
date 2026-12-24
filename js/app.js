@@ -1,7 +1,7 @@
 import { DICTIONARY, DICT_KEYS_SORTED } from "./dictionary.js";
 import { QUESTIONS } from "./questions.js";
 
-const APP_VERSION = "v1.1.0";
+const APP_VERSION = "v1.2.0";
 const STORAGE_KEY = "code_audit_dojo_state_v1";
 
 const DEFAULT_STATE = {
@@ -22,6 +22,11 @@ let pinnedScopeId = null;
 let logicExpanded = false;
 let pendingRemoteVersion = null;
 let dismissedVersion = null;
+
+// 随机刷题洗牌队列与本次回看历史
+let randomQueue = [];
+let historyStack = [];
+let historyIndex = -1;
 
 // DOM 引用
 const $ = (id) => document.getElementById(id);
@@ -118,14 +123,80 @@ function getActiveList() {
   return QUESTIONS;
 }
 
+function shuffleArray(arr) {
+  const copy = [...arr];
+  for (let i = copy.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+}
+
+function buildRandomQueue(excludeId = null) {
+  const activeIds = getActiveList().map((q) => q.id);
+  if (!activeIds.length) return [];
+
+  // 优先把尚未通关的题随机排前面，已通关的随机排后面，避免老抽到刷过的题
+  const unpassed = shuffleArray(activeIds.filter((id) => !state.passedIds.includes(id)));
+  const passed = shuffleArray(activeIds.filter((id) => state.passedIds.includes(id)));
+  const queue = [...unpassed, ...passed];
+
+  // 防止新一轮第一题与刚刚做完的那道题撞车
+  if (excludeId !== null && queue.length > 1 && queue[0] === excludeId) {
+    const swapIdx = 1 + Math.floor(Math.random() * (queue.length - 1));
+    [queue[0], queue[swapIdx]] = [queue[swapIdx], queue[0]];
+  }
+  return queue;
+}
+
+function initRandomSession() {
+  const queue = buildRandomQueue(null);
+  if (!queue.length) {
+    randomQueue = [];
+    historyStack = [];
+    historyIndex = -1;
+    return;
+  }
+  const firstId = queue.shift();
+  randomQueue = queue;
+  historyStack = [firstId];
+  historyIndex = 0;
+  state.currentId = firstId;
+  saveState();
+}
+
+function drawNextRandomQuestion() {
+  const activeIds = new Set(getActiveList().map((q) => q.id));
+  if (!activeIds.size) return;
+
+  // 若正处于“上一题”回看状态，直接沿历史栈前进
+  if (historyIndex >= 0 && historyIndex < historyStack.length - 1) {
+    const nextHistoryId = historyStack[historyIndex + 1];
+    if (activeIds.has(nextHistoryId)) {
+      historyIndex += 1;
+      loadQuestionById(nextHistoryId, { pushHistory: false });
+      return;
+    }
+  }
+
+  // 过滤掉已不在当前筛选范围（如已移出错题本）的题目
+  randomQueue = randomQueue.filter((id) => activeIds.has(id) && id !== state.currentId);
+  if (randomQueue.length === 0) {
+    randomQueue = buildRandomQueue(state.currentId);
+  }
+  if (!randomQueue.length) return;
+
+  const nextId = randomQueue.shift();
+  loadQuestionById(nextId, { pushHistory: true });
+}
+
 function getCurrentQuestion() {
   const list = getActiveList();
   if (!list.length) return null;
   let found = list.find((q) => q.id === state.currentId);
   if (!found) {
-    found = list[0];
-    state.currentId = found.id;
-    saveState();
+    initRandomSession();
+    found = list.find((q) => q.id === state.currentId) || list[0];
   }
   return found;
 }
@@ -332,9 +403,9 @@ function renderAll() {
   els.emptyWrongState.classList.add("hidden");
   els.questionView.classList.remove("hidden");
 
-  const idxInList = activeList.findIndex((item) => item.id === q.id);
-  els.progressLabel.textContent = `${idxInList + 1} / ${activeList.length}`;
-  els.progressFill.style.width = `${Math.round(((idxInList + 1) / activeList.length) * 100)}%`;
+  const passedCount = state.passedIds.length;
+  els.progressLabel.textContent = `已通关 ${passedCount} / ${QUESTIONS.length}`;
+  els.progressFill.style.width = `${Math.round((passedCount / QUESTIONS.length) * 100)}%`;
 
   // 题干信息
   els.qCategory.textContent = q.category;
@@ -346,7 +417,7 @@ function renderAll() {
   const isPassed = state.passedIds.includes(q.id);
   els.qStatusPill.classList.toggle("hidden", !isPassed);
 
-  els.qTitle.textContent = `${q.id}. ${q.title}`;
+  els.qTitle.textContent = `第 ${q.id} 题 · ${q.title}`;
   els.qScenario.textContent = q.scenario;
 
   // 代码渲染
@@ -358,9 +429,10 @@ function renderAll() {
   // 书写逻辑拆解区
   renderLogicPanel(q);
 
-  // 翻题按钮状态
-  els.btnPrev.disabled = idxInList <= 0;
-  els.btnNext.disabled = idxInList >= activeList.length - 1;
+  // 翻题按钮状态：上一题按历史栈回看，下一题始终随机抽新题
+  els.btnPrev.disabled = historyIndex <= 0;
+  els.btnNext.disabled = activeList.length <= 1;
+  els.btnNext.textContent = activeList.length <= 1 ? "仅剩 1 题" : "随机下一题 →";
 }
 
 function renderCodeBox(q) {
@@ -608,6 +680,20 @@ function renderDiffActions(q) {
   });
 
   $("btn-reject-diff").addEventListener("click", () => {
+    if (q.correctDecision === "approve") {
+      recordWrong(q.id);
+      renderAll();
+      els.resultPanel.classList.remove("hidden");
+      els.resultPanel.innerHTML = `
+        <div class="result-head">
+          <span class="result-title-miss">先别急着打回，这次 AI 真的写对了！</span>
+          <span class="mode-text">已记入错题本</span>
+        </div>
+        <p class="result-desc">逐行对照上面的 3 条项目红线看看：左连接加了防翻倍校验、金额用了高精度 Decimal、输出也没碰原始底稿——请试试点击「✅ 准予合并」放行。</p>
+      `;
+      els.resultPanel.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      return;
+    }
     showRejectPicker = true;
     $("reason-picker").classList.remove("hidden");
   });
@@ -808,7 +894,8 @@ function openListDrawer() {
     btn.addEventListener("click", () => {
       const targetId = Number(btn.getAttribute("data-jump-id"));
       state.wrongOnly = false;
-      goToQuestion(targetId);
+      randomQueue = randomQueue.filter((id) => id !== targetId);
+      loadQuestionById(targetId, { pushHistory: true });
       closeListDrawer();
     });
   });
@@ -822,7 +909,12 @@ function closeListDrawer() {
   els.listDrawer.classList.add("hidden");
 }
 
-function goToQuestion(id) {
+function loadQuestionById(id, { pushHistory = true } = {}) {
+  if (pushHistory && historyStack[historyIndex] !== id) {
+    historyStack = historyStack.slice(0, historyIndex + 1);
+    historyStack.push(id);
+    historyIndex = historyStack.length - 1;
+  }
   state.currentId = id;
   saveState();
   selectedLineNo = null;
@@ -858,12 +950,14 @@ function bindGlobalEvents() {
     selectedLineNo = null;
     showRejectPicker = false;
     els.resultPanel.classList.add("hidden");
+    initRandomSession();
     renderAll();
   });
 
   els.btnExitWrong.addEventListener("click", () => {
     state.wrongOnly = false;
     saveState();
+    initRandomSession();
     renderAll();
   });
 
@@ -880,15 +974,14 @@ function bindGlobalEvents() {
   });
 
   els.btnPrev.addEventListener("click", () => {
-    const list = getActiveList();
-    const idx = list.findIndex((q) => q.id === state.currentId);
-    if (idx > 0) goToQuestion(list[idx - 1].id);
+    if (historyIndex > 0) {
+      historyIndex -= 1;
+      loadQuestionById(historyStack[historyIndex], { pushHistory: false });
+    }
   });
 
   els.btnNext.addEventListener("click", () => {
-    const list = getActiveList();
-    const idx = list.findIndex((q) => q.id === state.currentId);
-    if (idx >= 0 && idx < list.length - 1) goToQuestion(list[idx + 1].id);
+    drawNextRandomQuestion();
   });
 
   els.btnCloseSideDict.addEventListener("click", closeDictionaryCard);
@@ -939,7 +1032,12 @@ function bindGlobalEvents() {
       state.wrongOnly = false;
       saveState();
       closeListDrawer();
-      goToQuestion(QUESTIONS[0].id);
+      initRandomSession();
+      selectedLineNo = null;
+      diffSolved = false;
+      showRejectPicker = false;
+      els.resultPanel.classList.add("hidden");
+      renderAll();
     }
   });
 
@@ -1058,5 +1156,6 @@ function registerServiceWorker() {
 }
 
 bindGlobalEvents();
+initRandomSession();
 renderAll();
 registerServiceWorker();

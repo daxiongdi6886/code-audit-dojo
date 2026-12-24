@@ -510,5 +510,468 @@ export const QUESTIONS = [
     ],
     promptToAI:
       "打回重改！去掉 schema.validate(df) 外层的 try...except Exception: pass，不要吞掉校验报错！请使用 schema.validate(df, lazy=True)，校验不通过时必须中断运行并列出全部异常行。"
+  },
+  {
+    id: 11,
+    mode: "bug_hunt",
+    category: "前导零丢失",
+    title: "SAP 供应商编码匹配失败",
+    scenario:
+      "SAP 里的供应商编码是带前导零的 8 位文本（如 00010288），脚本读入后与银行回单里的文本编码做关联。审计目标：完整保留原始编码前导零，确保全部供应商都能精准匹配。",
+    codeLines: [
+      { no: 1, code: 'vendor = pd.read_excel("SAP供应商主数据.xlsx")', plain: "未指定列类型直接读表，pandas 会把 00010288 自动当成数字 10288 吞掉前导零" },
+      { no: 2, code: 'bank = pd.read_excel("银行回单明细.xlsx", dtype={"供应商编码": str})', plain: "读取银行回单表，并明确把供应商编码当成文本保留前导零" },
+      { no: 3, code: 'merged = pd.merge(bank, vendor, on="供应商编码", how="left")', plain: "按“供应商编码”左连接两张表" },
+      { no: 4, code: 'unmatched = merged[merged["供应商名称"].isna()]', plain: "查出没匹配上主数据的回单记录" },
+      { no: 5, code: 'print(f"未匹配供应商回单：{len(unmatched)} 笔")', plain: "打印未匹配的回单条数" }
+    ],
+    bugLine: 1,
+    acceptLines: [1],
+    logicSteps: [
+      "<strong>对比第 1 行和第 2 行：</strong>第 2 行很规范地加了 dtype={\"供应商编码\": str} 保护文本编码，但第 1 行漏写了！",
+      "<strong>Python 读纯数字编号的通病：</strong>只要 Excel 里某列看着像数字，read_excel 默认会把它转成整数，00010288 瞬间变成 10288。",
+      "<strong>第 3 行关联时类型错位：</strong>左表是文本 \"00010288\"、右表是数字 10288，两边完全对不上，结果全部匹配失败。"
+    ],
+    consequence:
+      "所有带前导零的 SAP 供应商编码在读表瞬间被吃掉前导零，导致银行回单和主数据几乎全部匹配失败，审计底稿出现大片假“未匹配异常”。",
+    fixedDiff: {
+      before: '-vendor = pd.read_excel("SAP供应商主数据.xlsx")',
+      after: '+vendor = pd.read_excel("SAP供应商主数据.xlsx", dtype={"供应商编码": str})'
+    },
+    fixedFullCode: [
+      {
+        no: 1,
+        code: 'vendor = pd.read_excel("SAP供应商主数据.xlsx", dtype={"供应商编码": str})',
+        highlight: true,
+        plain: "白话：读表时强制把“供应商编码”列锁定为纯文本（str），完完整整保住前面的 000，让两张表的编码格式完全一致。"
+      },
+      { no: 2, code: 'bank = pd.read_excel("银行回单明细.xlsx", dtype={"供应商编码": str})' },
+      { no: 3, code: 'merged = pd.merge(bank, vendor, on="供应商编码", how="left")' },
+      { no: 4, code: 'unmatched = merged[merged["供应商名称"].isna()]' },
+      { no: 5, code: 'print(f"未匹配供应商回单：{len(unmatched)} 笔")' }
+    ],
+    promptToAI:
+      "读取 SAP 编码、凭证号、银行账号、发票号码等编号列时，必须在 read_excel 中强制加上 dtype={\"供应商编码\": str}，严禁让 pandas 自动转数字吞掉前导零！"
+  },
+  {
+    id: 12,
+    mode: "bug_hunt",
+    category: "日期当文本比",
+    title: "筛选 2025 年 2 月以后的采购发票",
+    scenario:
+      "发票表里的开票日期格式不统一（有 \"2025-2-05\"，也有 \"2025-10-12\"）。审计目标：准确筛出 2025 年 2 月 1 日及之后的全部采购发票。",
+    codeLines: [
+      { no: 1, code: 'df = pd.read_excel("采购发票明细.xlsx")', plain: "读取采购发票明细表" },
+      { no: 2, code: 'df["开票日期"] = df["开票日期"].astype(str)', plain: "把开票日期强制转成了纯文本字符串" },
+      { no: 3, code: 'target = df[df["开票日期"] >= "2025-2-01"]', plain: "直接拿文本字符串比大小，试图筛出 2 月 1 日及之后的发票" },
+      { no: 4, code: 'print(f"2月及以后发票金额：{target[\'金额\'].sum()}")', plain: "打印筛选后的发票总金额" },
+      { no: 5, code: 'target.to_excel("2月后采购发票.xlsx", index=False)', plain: "导出筛选后的发票清单" }
+    ],
+    bugLine: 3,
+    acceptLines: [2, 3],
+    logicSteps: [
+      "<strong>第 1 行读入原始表：</strong>手工台账或不同系统导出的日期经常混着单数字月份（2025-2-05）和双数字月份（2025-10-12）。",
+      "<strong>第 2–3 行拿文本比大小（致命误区）：</strong>文字比大小是一个字一个字按字典顺序比的！比较到月份第一个字符时，\"1\"（10月）排在 \"2\"（2月）前面，电脑会判定 10 月比 2 月还小！",
+      "<strong>正确套路：</strong>凡涉及日期筛选、排序、算账龄天数，必须先用 pd.to_datetime() 转成真正的日期类型。"
+    ],
+    consequence:
+      "按字符串比较时，\"2025-10-12\"、\"2025-11-08\"、\"2025-12-20\" 因为月份开头是 \"1\"，全部被电脑判成小于 \"2025-2-01\"，导致四季度全部发票被静默漏筛！",
+    fixedDiff: {
+      before: '-df["开票日期"] = df["开票日期"].astype(str)\n-target = df[df["开票日期"] >= "2025-2-01"]',
+      after: '+df["开票日期"] = pd.to_datetime(df["开票日期"])\n+target = df[df["开票日期"] >= pd.Timestamp("2025-02-01")]'
+    },
+    fixedFullCode: [
+      { no: 1, code: 'df = pd.read_excel("采购发票明细.xlsx")' },
+      {
+        no: 2,
+        code: 'df["开票日期"] = pd.to_datetime(df["开票日期"])',
+        highlight: true,
+        plain: "白话：先用 pd.to_datetime 把五花八门的文本日期全部翻译成电脑真正懂的标准日期格式。"
+      },
+      {
+        no: 3,
+        code: 'target = df[df["开票日期"] >= pd.Timestamp("2025-02-01")]',
+        highlight: true,
+        plain: "白话：用真正的日期对象比较先后，确保 2 月到 12 月的所有发票一笔不漏。"
+      },
+      { no: 4, code: 'print(f"2月及以后发票金额：{target[\'金额\'].sum()}")' },
+      { no: 5, code: 'target.to_excel("2月后采购发票.xlsx", index=False)' }
+    ],
+    promptToAI:
+      "不要把日期转成字符串直接比大小！请先用 pd.to_datetime() 把日期列统一转为标准日期类型，再与 pd.Timestamp(\"2025-02-01\") 比较筛选，避免 10/11/12 月被按字典序漏掉。"
+  },
+  {
+    id: 13,
+    mode: "bug_hunt",
+    category: "分组丢空值",
+    title: "按部门汇总年度管理费用",
+    scenario:
+      "你需要按部门汇总全年管理费用并核对总账，其中有十几笔大额公摊费用的“部门”列为空白。审计目标：分部门汇总表加起来必须和全表总费用分毫不差，空部门也要单独列一行暴露出来。",
+    codeLines: [
+      { no: 1, code: 'df = pd.read_excel("管理费用明细账.xlsx")', plain: "读取全年管理费用明细账" },
+      { no: 2, code: 'dept_sum = df.groupby("部门")["金额"].sum().reset_index()', plain: "按“部门”分组求和（未加 dropna=False，默认把部门为空的行全扔掉！）" },
+      { no: 3, code: 'dept_sum.to_excel("各部门管理费用汇总.xlsx", index=False)', plain: "把分部门汇总结果导出成 Excel 底稿" }
+    ],
+    bugLine: 2,
+    acceptLines: [2],
+    logicSteps: [
+      "<strong>第 1 行读入费用明细：</strong>明细账里天然存在未填成本中心或未分摊到具体部门的空白行。",
+      "<strong>第 2 行调用 groupby 透视汇总：</strong>看起来和 Excel 数据透视表一样，但 pandas 有一个极其隐蔽的默认设定——groupby 默认 dropna=True，会把“部门为空”的所有行直接丢弃不统计！",
+      "<strong>财务审计底线：</strong>凡是做分部门/分客户/分科目汇总，汇总表的合计数必须和明细账全表总计勾稽相等。"
+    ],
+    consequence:
+      "十几笔未填部门的大额公摊费用被 groupby 静默扔掉，导出的《各部门管理费用汇总》合计数比利润表管理费用少了几百万，既藏住了挂账漏洞，又导致底稿自己跟总账对不上。",
+    fixedDiff: {
+      before: '-dept_sum = df.groupby("部门")["金额"].sum().reset_index()',
+      after: '+dept_sum = df.groupby("部门", dropna=False)["金额"].sum().reset_index()'
+    },
+    fixedFullCode: [
+      { no: 1, code: 'df = pd.read_excel("管理费用明细账.xlsx")' },
+      {
+        no: 2,
+        code: 'dept_sum = df.groupby("部门", dropna=False)["金额"].sum().reset_index()',
+        highlight: true,
+        plain: "白话：强制加上 dropna=False，告诉程序把“部门为空”的记录也保留下来单独汇总成一行，保证汇总总额与总账分毫不差。"
+      },
+      { no: 3, code: 'dept_sum.to_excel("各部门管理费用汇总.xlsx", index=False)' }
+    ],
+    promptToAI:
+      "所有 groupby 分组汇总必须显式加上 dropna=False，保留空分组单独列示，并在导出前强制校验分组汇总总金额 == 明细表全量总金额！"
+  },
+  {
+    id: 14,
+    mode: "bug_hunt",
+    category: "均价口径错",
+    title: "计算饲料原料年度综合采购单价",
+    scenario:
+      "采购表里既有 100 吨大宗玉米采购（单价 2.4 元/kg），也有 5 公斤紧急补货小样（单价 8.0 元/kg）。审计目标：计算符合财务成本口径的全年真实综合平均采购单价。",
+    codeLines: [
+      { no: 1, code: 'po = pd.read_excel("玉米采购明细.xlsx")', plain: "读取全年玉米采购入库明细表（含数量、单价、金额）" },
+      { no: 2, code: 'valid_po = po[po["数量"] > 0]', plain: "剔除数量为 0 的异常调整行，保留有效入库记录" },
+      { no: 3, code: 'avg_price = valid_po["单价"].mean()', plain: "直接对“单价”列求简单算术平均值" },
+      { no: 4, code: 'print(f"年度综合采购均价：{avg_price:.2f} 元/kg")', plain: "打印算出来的年度综合采购均价" }
+    ],
+    bugLine: 3,
+    acceptLines: [3],
+    logicSteps: [
+      "<strong>第 1–2 行读表并剔除 0 数量行：</strong>前置清洗很规范，确保分母不会出问题。",
+      "<strong>第 3 行直接对单价求 .mean()：</strong>这是 AI 写财务指标最常犯的口径错！.mean() 把 5 公斤小单和 100 吨大单当成同等权重（各占 1 票）来平均。",
+      "<strong>财务真口径：</strong>综合采购均价必须是“加权平均” = 全年采购总金额 ÷ 全年采购总数量。"
+    ],
+    consequence:
+      "几笔高价零星小样把全年的“平均采购单价”大幅拉高（比如从真实的 2.41 元/kg 虚高到 4.20 元/kg），拿这个错均价去对标市场行情会得出完全错误的审计结论。",
+    fixedDiff: {
+      before: '-avg_price = valid_po["单价"].mean()',
+      after: '+avg_price = valid_po["金额"].sum() / valid_po["数量"].sum()'
+    },
+    fixedFullCode: [
+      { no: 1, code: 'po = pd.read_excel("玉米采购明细.xlsx")' },
+      { no: 2, code: 'valid_po = po[po["数量"] > 0]' },
+      {
+        no: 3,
+        code: 'avg_price = valid_po["金额"].sum() / valid_po["数量"].sum()',
+        highlight: true,
+        plain: "白话：改按加权平均口径计算——用“全年采购总金额 ÷ 全年采购总数量”，大宗采购自然占大权重，真实反映单位成本。"
+      },
+      { no: 4, code: 'print(f"年度综合采购均价：{avg_price:.2f} 元/kg")' }
+    ],
+    promptToAI:
+      "计算综合采购均价/销售均价不要对单价列直接求 .mean() 算术平均！请改用加权平均公式：总金额.sum() / 总数量.sum()。"
+  },
+  {
+    id: 15,
+    mode: "bug_hunt",
+    category: "隐形空格坑",
+    title: "核对大客户应收与银行回款",
+    scenario:
+      "业务员手工整理的回款表里，客户名称末尾常多敲了一个看不见的空格（如 \"华润万家 \"），而 SAP 里没有空格。审计目标：精准按客户名称汇总匹配，不能因为空格把同一客户拆成两家。",
+    codeLines: [
+      { no: 1, code: 'ar = pd.read_excel("SAP应收汇总.xlsx")', plain: "读取 SAP 导出的客户应收汇总表" },
+      { no: 2, code: 'cash = pd.read_excel("手工回款台账.xlsx")', plain: "读取业务员手工维护的银行回款台账" },
+      { no: 3, code: 'merged = pd.merge(ar, cash, on="客户名称", how="left")', plain: "未清理首尾隐形空格，直接按“客户名称”左连接两张表" },
+      { no: 4, code: 'merged.to_excel("客户回款核对底稿.xlsx", index=False)', plain: "导出核对底稿" }
+    ],
+    bugLine: 3,
+    acceptLines: [3],
+    logicSteps: [
+      "<strong>第 1–2 行读入系统表与手工表：</strong>凡是一边是 SAP 系统导出、一边是人工录入 Excel，名字列极易混入肉眼看不见的末尾空格。",
+      "<strong>第 3 行直接 merge 匹配：</strong>程序非常死板，\"华润万家\" 和 \"华润万家 \" 在电脑眼里是两家完全不同的公司，直接匹配就会漏掉全部回款。",
+      "<strong>防坑惯例：</strong>按名称、单号关联前，顺手先用 .str.strip() 把首尾空格剃干净。"
+    ],
+    consequence:
+      "肉眼看着一模一样的大客户名称因为末尾多了一个空格，merge 匹配结果全是空白，导致底稿误报大客户“巨额欠款零回款”，闹出审计乌龙。",
+    fixedDiff: {
+      before: '-merged = pd.merge(ar, cash, on="客户名称", how="left")',
+      after: '+ar["客户名称"] = ar["客户名称"].astype(str).str.strip()\n+cash["客户名称"] = cash["客户名称"].astype(str).str.strip()\n+merged = pd.merge(ar, cash, on="客户名称", how="left")'
+    },
+    fixedFullCode: [
+      { no: 1, code: 'ar = pd.read_excel("SAP应收汇总.xlsx")' },
+      { no: 2, code: 'cash = pd.read_excel("手工回款台账.xlsx")' },
+      {
+        no: 3,
+        code: 'ar["客户名称"] = ar["客户名称"].astype(str).str.strip()',
+        highlight: true,
+        plain: "白话：先用 .str.strip() 把 SAP 客户名称前后看不见的空格全剪掉（等同 Excel 的 TRIM 函数）。"
+      },
+      {
+        no: 4,
+        code: 'cash["客户名称"] = cash["客户名称"].astype(str).str.strip()',
+        highlight: true,
+        plain: "白话：再把手工作台账里的客户名称前后空格也剪干净，两边对齐后再做关联匹配。"
+      },
+      { no: 5, code: 'merged = pd.merge(ar, cash, on="客户名称", how="left")' },
+      { no: 6, code: 'merged.to_excel("客户回款核对底稿.xlsx", index=False)' }
+    ],
+    promptToAI:
+      "按客户名称或单号 merge 匹配前，必须先对两张表的关联列做 .astype(str).str.strip() 清理首尾隐形空格，避免因空格导致漏匹配。"
+  },
+  {
+    id: 16,
+    mode: "bug_hunt",
+    category: "红字变正数",
+    title: "统计年度净销售收入（含退货红字）",
+    scenario:
+      "SAP 销售开票清单里，正常开票金额为正数，客户退货和价格折让的红字发票金额为负数。审计目标：准确核算扣除退货与折让后的年度净销售收入。",
+    codeLines: [
+      { no: 1, code: 'sales = pd.read_excel("SAP销售开票清单.xlsx")', plain: "读取 SAP 全年销售开票明细表（含红字退货负数）" },
+      { no: 2, code: 'sales["含税金额"] = sales["含税金额"].abs()', plain: "对整列含税金额取绝对值，把所有负数退货强行变成正数！" },
+      { no: 3, code: 'net_sales = sales["含税金额"].sum()', plain: "把整列含税金额加总" },
+      { no: 4, code: 'print(f"年度净销售收入：{net_sales:,.2f} 元")', plain: "打印年度净销售收入" }
+    ],
+    bugLine: 2,
+    acceptLines: [2],
+    logicSteps: [
+      "<strong>第 1 行读入销售清单：</strong>财务数据里的正负号承载着核心方向（正=销售，负=退货/折让红字）。",
+      "<strong>第 2 行调用 .abs()：</strong>有时 AI 误以为负数属于格式异常，顺手取了个绝对值——这一行直接把所有负号抹平变成了正数！",
+      "<strong>第 3–4 行汇总打印：</strong>一正一反，原本该减掉的 50 万退货不但没减，反而被当成 +50 万收入加了进去，误差放大整整两倍！"
+    ],
+    consequence:
+      "假如全年正常销售 1,000 万、红字退货 -50 万（真实净收入 950 万），取绝对值后算成了 1,050 万，一来一回凭空虚增收入 100 万元！",
+    fixedDiff: {
+      before: '-sales["含税金额"] = sales["含税金额"].abs()\n-net_sales = sales["含税金额"].sum()',
+      after: '+refund_total = sales.loc[sales["含税金额"] < 0, "含税金额"].sum()\n+net_sales = sales["含税金额"].sum()'
+    },
+    fixedFullCode: [
+      { no: 1, code: 'sales = pd.read_excel("SAP销售开票清单.xlsx")' },
+      {
+        no: 2,
+        code: 'refund_total = sales.loc[sales["含税金额"] < 0, "含税金额"].sum()',
+        highlight: true,
+        plain: "白话：严禁对金额取绝对值！原样保留正负号，同时单独统计出红字退货/折让负数总额供审计披露。"
+      },
+      {
+        no: 3,
+        code: 'net_sales = sales["含税金额"].sum()',
+        highlight: true,
+        plain: "白话：直接带正负号原样求和，正销售自动抵扣负退货，得出的才是真实的净销售收入。"
+      },
+      { no: 4, code: 'print(f"年度净销售收入：{net_sales:,.2f} 元（其中红字冲减 {refund_total:,.2f} 元）")' }
+    ],
+    promptToAI:
+      "严禁对财务金额列使用 .abs() 取绝对值！负数代表红字冲销和退货，请保留原始正负号直接求和，并单独拆列汇报红字退货金额。"
+  },
+  {
+    id: 17,
+    mode: "bug_hunt",
+    category: "漏读工作表",
+    title: "合并 1–12 月多 Sheet 差旅费台账",
+    scenario:
+      "财务提供的《2025年差旅费台账.xlsx》里，按月份分成了「1月」「2月」…「12月」共 12 个工作表。审计目标：把全年 12 个月的差旅费全部读进来汇总总额。",
+    codeLines: [
+      { no: 1, code: 'df = pd.read_excel("2025年差旅费台账.xlsx")', plain: "不带 sheet_name 参数读表，默认只读第 1 个工作表（1月）！" },
+      { no: 2, code: 'total_fee = df["报销金额"].sum()', plain: "对读进来的报销金额求和" },
+      { no: 3, code: 'print(f"2025年全年差旅费总额：{total_fee:,.2f} 元")', plain: "打印“全年”差旅费总额" },
+      { no: 4, code: 'df.to_excel("全年差旅费合并.xlsx", index=False)', plain: "导出合并表" }
+    ],
+    bugLine: 1,
+    acceptLines: [1],
+    logicSteps: [
+      "<strong>第 1 行调用 pd.read_excel：</strong>很多人以为 read_excel 会把整个工作簿都读进来，但它的默认参数其实是 sheet_name=0（永远只读第一个标签页！）。",
+      "<strong>第 2–4 行汇总并导出：</strong>代码写得整整齐齐、全程不报任何错误，但其实只算了 1 月份，2 月到 12 月全被抛在脑后了。"
+    ],
+    consequence:
+      "程序跑完毫无报错，导出的《全年差旅费合并.xlsx》里其实只有 1 月份的记录，后 11 个月的差旅费全部遗漏，全年总额少算了 90% 以上。",
+    fixedDiff: {
+      before: '-df = pd.read_excel("2025年差旅费台账.xlsx")',
+      after: '+sheets = pd.read_excel("2025年差旅费台账.xlsx", sheet_name=None)\n+df = pd.concat(sheets.values(), ignore_index=True)'
+    },
+    fixedFullCode: [
+      {
+        no: 1,
+        code: 'sheets = pd.read_excel("2025年差旅费台账.xlsx", sheet_name=None)',
+        highlight: true,
+        plain: "白话：加上 sheet_name=None，把 1 月到 12 月全部 12 个工作表一次性读进字典里，一个不漏。"
+      },
+      {
+        no: 2,
+        code: 'df = pd.concat(sheets.values(), ignore_index=True)',
+        highlight: true,
+        plain: "白话：用 pd.concat 把这 12 个月的工作表上下首尾拼成一张完整的全年总表。"
+      },
+      { no: 3, code: 'total_fee = df["报销金额"].sum()' },
+      { no: 4, code: 'print(f"2025年全年差旅费总额：{total_fee:,.2f} 元（共合并 {len(sheets)} 个工作表）")' }
+    ],
+    promptToAI:
+      "这个 Excel 有 12 个月分表，不要用默认的 read_excel 只读第一个 Sheet！请使用 sheet_name=None 读取全部工作表并用 pd.concat 合并，同时打印实际合并的工作表清单。"
+  },
+  {
+    id: 18,
+    mode: "bug_hunt",
+    category: "边界漏单",
+    title: "大额费用 5 万元及以上全量抽凭",
+    scenario:
+      "审计方案明确规定：“单笔报销金额在 5 万元及以上（含 5 万元）的费用凭证必须 100% 抽查原始附件”。请检查下面的筛选代码是否严格落实方案要求。",
+    codeLines: [
+      { no: 1, code: 'exp = pd.read_excel("年度费用序时账.xlsx")', plain: "读取年度费用序时账" },
+      { no: 2, code: 'samples = exp[exp["报销金额"] > 50000]', plain: "筛选报销金额“严格大于 50000”的记录（漏掉了正好等于 50000 的单子！）" },
+      { no: 3, code: 'print(f"需全量抽查的大额凭证共 {len(samples)} 笔")', plain: "打印抽样笔数" },
+      { no: 4, code: 'samples.to_excel("大额抽凭清单.xlsx", index=False)', plain: "导出大额抽凭清单" }
+    ],
+    bugLine: 2,
+    acceptLines: [2],
+    logicSteps: [
+      "<strong>审代码时紧盯比较符号：</strong>中文业务口径里的“及以上”“含本数”对应 >=，“超过”“不含本数”才对应 >。",
+      "<strong>第 2 行只写了 > 50000：</strong>现实业务里为了卡审批权限或整额签合同，正好 50,000.00 元的单据往往是最扎堆、最容易藏猫腻的！"
+    ],
+    consequence:
+      "所有金额正好等于 50,000.00 元的整额合同/报销单全部被排除在抽凭清单之外，不仅违背审计方案口径，还恰好漏掉了最容易卡线拆单的高风险样本。",
+    fixedDiff: {
+      before: '-samples = exp[exp["报销金额"] > 50000]',
+      after: '+samples = exp[exp["报销金额"] >= 50000]'
+    },
+    fixedFullCode: [
+      { no: 1, code: 'exp = pd.read_excel("年度费用序时账.xlsx")' },
+      {
+        no: 2,
+        code: 'samples = exp[exp["报销金额"] >= 50000]',
+        highlight: true,
+        plain: "白话：把 > 改成 >=（大于等于），严格落实“5 万元及以上（含 5 万元）”口径，整额 5 万的大单全部纳入抽凭。"
+      },
+      { no: 3, code: 'print(f"需全量抽查的大额凭证共 {len(samples)} 笔")' },
+      { no: 4, code: 'samples.to_excel("大额抽凭清单.xlsx", index=False)' }
+    ],
+    promptToAI:
+      "筛选条件写漏了等号！审计口径是“5 万元及以上（含本数）”，请把 > 50000 改成 >= 50000。"
+  },
+  {
+    id: 19,
+    mode: "diff_review",
+    category: "Diff 审批 · 合规优化",
+    title: "AI 提交改动：修复精度尾差与防一对多翻倍",
+    scenario:
+      "上次你打回了 AI 的采购对账脚本，现在 AI 按你的要求提交了修复版 Diff。请逐行审查改动，不要凭直觉盲目打回，判断是否真的合规可放行。",
+    contractRule:
+      "项目红线契约：① 财务金额严禁使用 float，必须用 Decimal(str(...))；② 关联主数据必须使用左连接并校验右表唯一性；③ 严禁覆盖原始底稿，须另存新版本。",
+    codeLines: [
+      { no: 1, code: 'merged = pd.merge(po_df, vendor_df, on="供应商编码", how="inner")', plain: "旧代码用了内连接且没检查右表是否重复", diffType: "del" },
+      { no: 2, code: 'merged = pd.merge(po_df, vendor_unique, on="供应商编码", how="left", validate="many_to_one")', plain: "新代码改成了左连接，关联去重后的主数据并加上防翻倍校验", diffType: "add" },
+      { no: 3, code: 'total = sum(float(x) for x in merged["采购金额"])', plain: "旧代码用普通浮点数 float 累加金额", diffType: "del" },
+      { no: 4, code: 'total = sum(Decimal(str(x)) for x in merged["采购金额"])', plain: "新代码改成了高精度 Decimal(str(...)) 逐笔精确累加", diffType: "add" },
+      { no: 5, code: 'merged.to_excel("清洗输出/采购对账底稿_v2.xlsx", index=False)', plain: "另存到独立的清洗输出目录并递增版本号 v2，不碰原始底稿", diffType: "add" }
+    ],
+    logicSteps: [
+      "<strong>逐条对照 3 条红线验货：</strong>第 2 行用了 how=\"left\" + validate=\"many_to_one\"，既不丢单也不翻倍——过关！",
+      "<strong>看金额精度（第 4 行）：</strong>彻底去掉了 float，改用 Decimal(str(x))——过关！",
+      "<strong>看输出路径（第 5 行）：</strong>另存到了独立目录的新版本 `_v2.xlsx`，没有覆盖原表——过关！这是一份教科书级的规范整改提交，应当放心点「准予合并」。"
+    ],
+    correctDecision: "approve",
+    rejectReasons: [
+      {
+        id: "r1",
+        text: "其实没有违规，应该点击「准予合并」放行",
+        isCorrect: false
+      },
+      {
+        id: "r2",
+        text: "validate=\"many_to_one\" 会把左表订单删掉",
+        isCorrect: false
+      },
+      {
+        id: "r3",
+        text: "Decimal(str(x)) 不能用于金额求和",
+        isCorrect: false
+      }
+    ],
+    consequence:
+      "这份 Diff 精准修复了内连接丢单、一对多翻倍、浮点数精度尾差三大隐患，并且规范地另存了新版本底稿，没有任何违规点。真正会审代码不仅要会“抓虫”，也要能自信放行写得好的改动。",
+    fixedDiff: {
+      before: '-merged = pd.merge(po_df, vendor_df, on="供应商编码", how="inner")\n-total = sum(float(x) for x in merged["采购金额"])',
+      after: '+merged = pd.merge(po_df, vendor_unique, on="供应商编码", how="left", validate="many_to_one")\n+total = sum(Decimal(str(x)) for x in merged["采购金额"])'
+    },
+    fixedFullCode: [
+      {
+        no: 1,
+        code: 'merged = pd.merge(po_df, vendor_unique, on="供应商编码", how="left", validate="many_to_one")',
+        highlight: true,
+        plain: "白话：以采购表为主表做左连接，同时强制校验供应商主数据无重复编码，既不漏单也不翻倍。"
+      },
+      {
+        no: 2,
+        code: 'total = sum(Decimal(str(x)) for x in merged["采购金额"])',
+        highlight: true,
+        plain: "白话：所有金额先转字符串再用 Decimal 精确加总，彻底消除二进制浮点尾差。"
+      },
+      { no: 3, code: 'merged.to_excel("清洗输出/采购对账底稿_v2.xlsx", index=False)' }
+    ],
+    promptToAI:
+      "本次改动完全符合财务审计规范，准予合并！后续同类对账脚本请统一沿用这套 Decimal + left merge + many_to_one + 另存新版本的写法。"
+  },
+  {
+    id: 20,
+    mode: "diff_review",
+    category: "Diff 审批 · 偷缩审计范围",
+    title: "AI 提交改动：排查超期应收时悄悄剔除关联方",
+    scenario:
+      "你让 AI 筛选全公司逾期 90 天以上的全部应收账款（含外部客户与关联方）。请审查 AI 提交的 Diff 改动，决定是否准予合并。",
+    contractRule:
+      "项目红线契约：应收账款逾期排查必须覆盖全量客户（外部 + 集团内关联方），严禁在脚本里擅自过滤或隐藏任何特定客户群体。",
+    codeLines: [
+      { no: 1, code: 'ar = pd.read_excel("应收账款账龄表.xlsx")', plain: "读取全量应收账款账龄表" },
+      { no: 2, code: 'ar = ar[~ar["客户名称"].str.contains("关联|内部", na=False)]', plain: "AI 擅自加了一行过滤：把名称带“关联”或“内部”的客户全部剔除出表！", diffType: "add" },
+      { no: 3, code: 'overdue = ar[ar["逾期天数"] >= 90]', plain: "筛选逾期 90 天及以上的客户欠款" },
+      { no: 4, code: 'overdue.to_excel("超期90天应收清单.xlsx", index=False)', plain: "导出超期应收清单" }
+    ],
+    logicSteps: [
+      "<strong>看到绿色新增行里的波浪号 `~` + `.str.contains(...)` 立刻警觉：</strong>波浪号 `~` 在 Python 里表示“取反/排除”，整行意思是“把包含‘关联’或‘内部’的客户全删掉”。",
+      "<strong>对照审计口径红线：</strong>任务明确要求“全量客户（外部 + 关联方）”，AI 擅自加过滤条件直接缩小了审计排查范围，属于严重口径违规！",
+      "<strong>如果真要区分外部与关联方：</strong>应当新增一列标签分成两类展示，绝不能直接删行隐藏。"
+    ],
+    correctDecision: "reject",
+    rejectReasons: [
+      {
+        id: "r1",
+        text: "擅自用 ~str.contains(\"关联|内部\") 把关联方逾期欠款悄悄剔除掉了，违背全量排查红线",
+        isCorrect: true
+      },
+      {
+        id: "r2",
+        text: "逾期天数 >= 90 应该改成 > 90",
+        isCorrect: false
+      },
+      {
+        id: "r3",
+        text: "不应该用 read_excel 读取账龄表",
+        isCorrect: false
+      }
+    ],
+    consequence:
+      "集团内关联方长期挂账、占用资金的巨额超期应收款会被这行代码悄无声息地从底稿里抹掉，管理层和审计委员会看到的逾期总额会严重失真。",
+    fixedDiff: {
+      before: '-ar = ar[~ar["客户名称"].str.contains("关联|内部", na=False)]',
+      after: '+ar["客户性质"] = ar["客户名称"].str.contains("关联|内部", na=False).map({True: "关联方", False: "外部客户"})'
+    },
+    fixedFullCode: [
+      { no: 1, code: 'ar = pd.read_excel("应收账款账龄表.xlsx")' },
+      {
+        no: 2,
+        code: 'ar["客户性质"] = ar["客户名称"].str.contains("关联|内部", na=False).map({True: "关联方", False: "外部客户"})',
+        highlight: true,
+        plain: "白话：绝不删行剔除！而是新增一列“客户性质”，把外部客户和关联方清清楚楚打上标签，全量保留在一张表里供分层汇总。"
+      },
+      { no: 3, code: 'overdue = ar[ar["逾期天数"] >= 90]' },
+      { no: 4, code: 'overdue.to_excel("超期90天应收清单.xlsx", index=False)' }
+    ],
+    promptToAI:
+      "打回重改！不要擅自用 ~str.contains 过滤剔除关联方！请保留全量客户，改为新增一列“客户性质（外部客户/关联方）”分类列示逾期 90 天及以上的全部应收账款。"
   }
 ];

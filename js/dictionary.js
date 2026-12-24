@@ -252,7 +252,77 @@ export const DICTIONARY = {
     risk: false,
     plain: "把一个值强制转成纯文本字符串。",
     excel: "相当于把单元格格式改成「文本」或使用 TEXT() 函数。",
-    auditTip: "财务金额进 Decimal 之前用 str(...) 包一层，可以防止 float 精度误差混入。"
+    auditTip: "财务金额进 Decimal 之前用 str(...) 包一层，可以防止 float 精度误差混入；读取编码列时指定 dtype=str 可保住前导零。"
+  },
+  dtype: {
+    term: "dtype",
+    risk: false,
+    plain: "读取表格时强制规定每一列的数据类型（例如强制把编码列当文本读）。",
+    excel: "相当于导入数据时提前把某列设成「文本格式」，防止 00010288 变成 10288。",
+    auditTip: "读 SAP 凭证号、供应商编码、银行账号、发票号码时没配 dtype=str，前导零一丢后面整张表 VLOOKUP/merge 都会对不上！"
+  },
+  to_datetime: {
+    term: "to_datetime",
+    risk: false,
+    plain: "把杂乱的文本日期统一解析成程序真正认得的“标准日期格式”。",
+    excel: "相当于把文本型日期批量分列转成真正的「日期格式」。",
+    auditTip: "筛选时间区间（如跨年发票、账龄截止日）前没转日期直接按文本比大小，会按字典顺序把 \"2025-10-01\" 判成小于 \"2025-2-01\"！"
+  },
+  groupby: {
+    term: "groupby",
+    risk: true,
+    plain: "按某一列（如部门、客户、供应商）把表格分组，再对每组做求和、计数等汇总。",
+    excel: "完全等同于 Excel 的「数据透视表」或「SUMIFS 分组汇总」。",
+    auditTip: "高危隐形坑！pandas 的 groupby 默认 dropna=True，会把分组列为空（如“未填部门”）的金额整块静默扔掉！财务汇总必须加 dropna=False。"
+  },
+  dropna: {
+    term: "dropna",
+    risk: true,
+    plain: "控制是否把空值行直接丢弃（True=扔掉空值，False=保留空值单独列一组）。",
+    excel: "相当于数据透视表里勾选/取消勾选「(空白)」项。",
+    auditTip: "财务对账和费用汇总时，空部门/空客户往往藏着无归属大额挂账，groupby 必须显式写 dropna=False，绝不能静默丢数！"
+  },
+  strip: {
+    term: "strip",
+    risk: false,
+    plain: "把文字最前面和最后面肉眼看不见的空格、换行符全部剪干净。",
+    excel: "等同于 Excel 的 TRIM() 函数。",
+    auditTip: "两张表按客户名/供应商名关联匹配前，不先做 .str.strip() 去首尾空格，极易因为多一个隐形空格导致大客户对账匹配不上。"
+  },
+  abs: {
+    term: "abs",
+    risk: true,
+    plain: "取绝对值：把所有负数强行去掉负号变成正数。",
+    excel: "完全等同于 Excel 的 ABS() 函数。",
+    auditTip: "高危！财务收入、成本、往来明细里负数代表红字冲销或退货，绝不能随便用 abs() 变正数再求和，否则会把退货当成双倍收入虚增！"
+  },
+  sheet_name: {
+    term: "sheet_name",
+    risk: true,
+    plain: "指定 read_excel 要读取 Excel 里的哪一个工作表（写 None 表示读取全部工作表）。",
+    excel: "相当于选定底部要打开的是「1月」还是全部 12 个工作表标签。",
+    auditTip: "高危！read_excel 不写 sheet_name 时默认只读第 1 个工作表（sheet_name=0），面对 1–12 月分表台账会静默漏掉后面 11 个月的数据！"
+  },
+  contains: {
+    term: "contains",
+    risk: false,
+    plain: "检查文字里是否包含某些关键字（如包含“关联”或“内部”）。",
+    excel: "相当于筛选菜单里的「文本筛选 → 包含…」。",
+    auditTip: "前面一旦带了波浪号 ~（取反），意思就是“把包含这些词的行全部剔除”，务必核对有没有擅自把关联方或异常样本悄悄排除在审计范围之外！"
+  },
+  notna: {
+    term: "notna",
+    risk: false,
+    plain: "检查单元格是不是“非空”（有填真实内容返回 True，空白返回 False）。",
+    excel: "相当于 Excel 里的 NOT(ISBLANK())。",
+    auditTip: "算有效单价均值时用 notna() 挑出有价行、同时用 isna() 把缺价行单独留存核查，远比 fillna(0) 规范安全。"
+  },
+  shift: {
+    term: "shift",
+    risk: false,
+    plain: "把一整列数据整体向下错位移动 1 行（shift(1) 就是拿到“上一行”的值）。",
+    excel: "相当于在 B3 单元格里直接引用上一行的 B2 做加减勾稽。",
+    auditTip: "核对银行流水连续性（上行余额 + 收入 - 支出 == 本行余额）的利器；注意第 1 行没有上一行，比对时通常从第 2 行开始。"
   }
 };
 
