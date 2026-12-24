@@ -121,12 +121,13 @@ button {
   font-weight: 600;
 }
 
-/* ---------- 唯一一行极简顶栏 ---------- */
+/* ---------- 极简顶栏 ---------- */
 .topbar {
   position: sticky;
   top: 0;
   z-index: 20;
-  background: color-mix(in srgb, var(--bg) 88%, transparent);
+  padding-top: env(safe-area-inset-top);
+  background: color-mix(in srgb, var(--bg) 90%, transparent);
   backdrop-filter: blur(10px);
   border-bottom: 1px solid var(--border);
 }
@@ -135,10 +136,9 @@ button {
   max-width: 1180px;
   margin: 0 auto;
   padding: 0 20px;
-  height: 56px;
+  min-height: 56px;
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: 12px;
 }
 
@@ -146,7 +146,16 @@ button {
   display: flex;
   align-items: center;
   gap: 12px;
-  min-width: 0;
+  flex-shrink: 0;
+  margin-right: auto;
+}
+
+.top-switches,
+.top-utils {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
 }
 
 .brand-title {
@@ -1160,8 +1169,43 @@ button {
 /* ---------- 手机竖屏（<680px）专项优化 ---------- */
 @media (max-width: 679px) {
   .topbar-inner {
-    padding: 0 12px;
-    height: 52px;
+    display: grid;
+    grid-template-columns: 1fr auto;
+    grid-template-areas:
+      "brand utils"
+      "switches switches";
+    align-items: center;
+    row-gap: 8px;
+    column-gap: 8px;
+    padding: 10px 14px;
+    min-height: auto;
+  }
+
+  .brand-group {
+    grid-area: brand;
+    margin-right: 0;
+    gap: 8px;
+  }
+
+  .top-utils {
+    grid-area: utils;
+    gap: 6px;
+  }
+
+  .top-switches {
+    grid-area: switches;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+    padding-top: 6px;
+    border-top: 1px solid color-mix(in srgb, var(--border) 65%, transparent);
+  }
+
+  .top-switches .pill-btn {
+    width: 100%;
+    text-align: center;
+    padding: 6px 6px;
+    font-size: 12.5px;
   }
 
   .progress-track {
@@ -1169,12 +1213,12 @@ button {
   }
 
   .pill-btn {
-    padding: 4px 9px;
-    font-size: 12px;
+    padding: 5px 10px;
+    font-size: 12.5px;
   }
 
   .workspace {
-    padding: 18px 12px 44px;
+    padding: 16px 12px 44px;
   }
 
   .q-title {

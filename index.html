@@ -9,7 +9,7 @@
   <link rel="manifest" href="./manifest.json" />
   <link rel="icon" type="image/svg+xml" href="./icons/icon.svg" />
   <link rel="apple-touch-icon" href="./icons/icon.svg" />
-  <link rel="stylesheet" href="./css/style.css" />
+  <link rel="stylesheet" href="./css/style.css?v=1.0.1" />
 </head>
 <body>
   <!-- PWA 联网检测到新题库/新版本时的轻提示条 -->
@@ -18,7 +18,7 @@
     <button id="btn-reload-app" type="button" class="btn-link">点击刷新</button>
   </div>
 
-  <!-- 唯一一行极简顶栏 -->
+  <!-- 极简顶栏（宽屏单行，手机竖屏自动拆成清爽两小行绝不重叠） -->
   <header class="topbar">
     <div class="topbar-inner">
       <div class="brand-group">
@@ -29,13 +29,16 @@
         </div>
       </div>
 
-      <nav class="top-actions" aria-label="视图控制">
+      <nav class="top-switches" aria-label="视图开关">
         <button id="btn-plain" type="button" class="pill-btn" aria-pressed="false" title="显示或隐藏每行代码的白话翻译">逐行白话</button>
         <button id="btn-noise" type="button" class="pill-btn is-active" aria-pressed="true" title="淡化括号引号等符号，突出高危审计词">降噪已开</button>
         <button id="btn-wrong-only" type="button" class="pill-btn" aria-pressed="false" title="仅刷错题本中的题目">仅错题</button>
+      </nav>
+
+      <div class="top-utils">
         <button id="btn-theme" type="button" class="icon-btn" title="切换深浅护眼主题" aria-label="切换深浅主题">🌙</button>
         <button id="btn-list" type="button" class="pill-btn" title="打开题目目录">题库</button>
-      </nav>
+      </div>
     </div>
   </header>
 
