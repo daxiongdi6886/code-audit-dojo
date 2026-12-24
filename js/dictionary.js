@@ -323,6 +323,34 @@ export const DICTIONARY = {
     plain: "把一整列数据整体向下错位移动 1 行（shift(1) 就是拿到“上一行”的值）。",
     excel: "相当于在 B3 单元格里直接引用上一行的 B2 做加减勾稽。",
     auditTip: "核对银行流水连续性（上行余额 + 收入 - 支出 == 本行余额）的利器；注意第 1 行没有上一行，比对时通常从第 2 行开始。"
+  },
+  import: {
+    term: "import",
+    risk: false,
+    plain: "把某个现成的工具箱（代码库）搬到桌上准备使用。",
+    excel: "相当于在 Excel 里启用某个外接插件或分析工具库。",
+    auditTip: "通常写在脚本最开头几行，审代码时快速扫过即可，留意算钱的脚本有没有导入 Decimal。"
+  },
+  as: {
+    term: "as",
+    risk: false,
+    plain: "“以下简称……”：给前面导入的工具箱起一个简短外号，方便后面少打字。",
+    excel: "就像审计报告里写“某某有限公司（以下简称‘该公司’）”。",
+    auditTip: "常见约定简称：pd = pandas（表格）、pa = Pandera（安检校验）、np = NumPy（数学计算），都是外号不是新工具。"
+  },
+  ExcelWriter: {
+    term: "ExcelWriter",
+    risk: false,
+    plain: "创建一个可以同时写入多个工作表（Sheet）的 Excel 写入器。",
+    excel: "相当于新建一个带多个标签页（如汇总表、明细表）的 Excel 工作簿。",
+    auditTip: "核对目标文件名不要和原始底稿重名，避免覆盖原件。"
+  },
+  iloc: {
+    term: "iloc",
+    risk: false,
+    plain: "按行号位置切片选取数据（例如 iloc[1:] 表示跳过第 1 行，从第 2 行选到最后一行）。",
+    excel: "相当于用鼠标从第 2 行数据一直框选到表格最后一行。",
+    auditTip: "Python 行号从 0 开始数，所以 iloc[0] 是第 1 行，iloc[1:] 是从第 2 行起（做银行流水上下行勾稽时常用）。"
   }
 };
 

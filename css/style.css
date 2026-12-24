@@ -150,6 +150,36 @@ button {
   margin-right: auto;
 }
 
+.mode-tabs {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px;
+  border-radius: 99px;
+  background: var(--surface-muted);
+  border: 1px solid var(--border);
+  gap: 2px;
+}
+
+.mode-tab {
+  font-size: 13px;
+  font-weight: 500;
+  padding: 4px 13px;
+  border-radius: 99px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  transition: all 0.15s ease;
+}
+
+.mode-tab:hover {
+  color: var(--text);
+}
+
+.mode-tab.is-active {
+  background: var(--surface);
+  color: var(--primary);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+}
+
 .top-switches,
 .top-utils {
   display: flex;
@@ -1245,6 +1275,141 @@ button {
   color: var(--text-muted);
 }
 
+/* ---------- 学原理模块样式 ---------- */
+.learn-view {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.lesson-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.lesson-pill {
+  font-size: 12.5px;
+  padding: 6px 12px;
+  border-radius: 99px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-muted);
+  white-space: nowrap;
+  transition: all 0.15s ease;
+}
+
+.lesson-pill:hover {
+  color: var(--text);
+  border-color: var(--text-soft);
+}
+
+.lesson-pill.is-active {
+  background: var(--primary-soft);
+  color: var(--primary);
+  border-color: color-mix(in srgb, var(--primary) 45%, transparent);
+  font-weight: 500;
+}
+
+.lesson-article {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.lesson-hero {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.lesson-takeaway {
+  margin-top: 4px;
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  background: var(--primary-soft);
+  border-left: 3px solid var(--primary);
+  font-size: 13.5px;
+  color: var(--text);
+  line-height: 1.65;
+}
+
+.lesson-section-card {
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.lesson-sec-title {
+  margin: 0;
+  font-size: 15.5px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.lesson-sop {
+  padding: 10px 13px;
+  border-radius: var(--radius-md);
+  background: var(--surface-muted);
+  font-size: 13.5px;
+  color: var(--text-muted);
+  line-height: 1.65;
+}
+
+.lesson-sop strong {
+  color: var(--text);
+}
+
+.lesson-code-block {
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: var(--bg);
+  padding: 12px 14px;
+  font-family: var(--font-mono);
+  font-size: 13.5px;
+  line-height: 1.75;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.lesson-code-line {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.lesson-code-text {
+  flex: 1;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.lesson-why {
+  margin: 0;
+  font-size: 14px;
+  color: var(--text-muted);
+  line-height: 1.75;
+}
+
+.lesson-why strong {
+  color: var(--text);
+}
+
+.lesson-code-tip {
+  font-size: 12px;
+  color: var(--text-soft);
+}
+
+.learn-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 6px;
+}
+
 /* ---------- 手机竖屏（<680px）专项优化 ---------- */
 @media (max-width: 679px) {
   .topbar-inner {
@@ -1343,6 +1508,42 @@ button {
     width: 100%;
     text-align: center;
     padding: 11px 12px;
+  }
+
+  .topbar-inner.is-learn-mode {
+    grid-template-areas: "brand utils";
+    row-gap: 0;
+  }
+
+  .lesson-pills {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding-bottom: 4px;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .lesson-section-card {
+    padding: 15px 14px;
+  }
+
+  .learn-footer {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+
+  .learn-footer #btn-go-practice {
+    grid-column: 1 / -1;
+    order: 3;
+    width: 100%;
+    text-align: center;
+  }
+
+  .learn-footer #btn-lesson-prev,
+  .learn-footer #btn-lesson-next {
+    width: 100%;
+    text-align: center;
+    padding: 11px 10px;
   }
 
   .nav-footer #btn-next {

@@ -1,7 +1,8 @@
 import { DICTIONARY, DICT_KEYS_SORTED } from "./dictionary.js";
 import { QUESTIONS } from "./questions.js";
+import { LESSONS } from "./lessons.js";
 
-const APP_VERSION = "v1.2.0";
+const APP_VERSION = "v1.3.0";
 const STORAGE_KEY = "code_audit_dojo_state_v1";
 
 const DEFAULT_STATE = {
@@ -11,6 +12,8 @@ const DEFAULT_STATE = {
   showPlain: false,
   wrongOnly: false,
   theme: "light",
+  activeTab: "practice",
+  currentLessonId: LESSONS[0].id,
   currentId: QUESTIONS[0].id
 };
 
@@ -32,13 +35,25 @@ let historyIndex = -1;
 const $ = (id) => document.getElementById(id);
 const els = {
   workspace: $("workspace"),
+  topbarInner: $("topbar-inner"),
+  tabLearn: $("tab-learn"),
+  tabPractice: $("tab-practice"),
   progressLabel: $("progress-label"),
+  progressTrack: $("progress-track"),
   progressFill: $("progress-fill"),
+  topSwitches: $("top-switches"),
   btnPlain: $("btn-plain"),
   btnNoise: $("btn-noise"),
   btnWrongOnly: $("btn-wrong-only"),
   btnTheme: $("btn-theme"),
   btnList: $("btn-list"),
+  learnView: $("learn-view"),
+  lessonPills: $("lesson-pills"),
+  lessonArticle: $("lesson-article"),
+  btnLessonPrev: $("btn-lesson-prev"),
+  btnGoPractice: $("btn-go-practice"),
+  btnLessonNext: $("btn-lesson-next"),
+  practiceView: $("practice-view"),
   emptyWrongState: $("empty-wrong-state"),
   btnExitWrong: $("btn-exit-wrong"),
   questionView: $("question-view"),
@@ -381,9 +396,108 @@ function syncToolbarButtons() {
     state.wrongIds.length > 0 ? `仅错题 (${state.wrongIds.length})` : "仅错题";
 }
 
+function renderLearnView() {
+  let lesson = LESSONS.find((l) => l.id === state.currentLessonId);
+  if (!lesson) {
+    lesson = LESSONS[0];
+    state.currentLessonId = lesson.id;
+    saveState();
+  }
+  const idx = LESSONS.findIndex((l) => l.id === lesson.id);
+
+  els.lessonPills.innerHTML = LESSONS.map(
+    (item) => `
+      <button type="button" class="lesson-pill ${item.id === lesson.id ? "is-active" : ""}" data-lesson-id="${item.id}" role="tab" aria-selected="${item.id === lesson.id}">
+        ${item.id}. ${escapeHtml(item.tag)}
+      </button>
+    `
+  ).join("");
+
+  els.lessonPills.querySelectorAll("[data-lesson-id]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.currentLessonId = Number(btn.getAttribute("data-lesson-id"));
+      saveState();
+      renderLearnView();
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    });
+  });
+
+  const sectionsHtml = lesson.sections
+    .map((sec) => {
+      const codeLinesHtml = sec.code
+        .map(
+          (line, i) => `
+            <div class="lesson-code-line">
+              <span class="line-no">${i + 1}</span>
+              <span class="lesson-code-text">${highlightCodeText(line)}</span>
+            </div>
+          `
+        )
+        .join("");
+
+      return `
+        <section class="card lesson-section-card">
+          <h2 class="lesson-sec-title">${escapeHtml(sec.heading)}</h2>
+          <div class="lesson-sop"><strong>人脑做底稿思路：</strong>${escapeHtml(sec.sop)}</div>
+          <div class="lesson-code-block noise-on">${codeLinesHtml}</div>
+          <div class="lesson-code-tip">提示：点击代码里带虚线的词，可直接查看 Excel 类比点读卡</div>
+          <p class="lesson-why"><strong>为什么这么写：</strong>${escapeHtml(sec.why)}</p>
+        </section>
+      `;
+    })
+    .join("");
+
+  els.lessonArticle.innerHTML = `
+    <header class="lesson-hero">
+      <div class="meta-row">
+        <span class="tag">${escapeHtml(lesson.tag)}</span>
+        <span class="mode-text">第 ${lesson.id} / ${LESSONS.length} 课 · 写作逻辑精讲</span>
+      </div>
+      <h1 class="q-title">${escapeHtml(lesson.title)}</h1>
+      <p class="q-scenario">${escapeHtml(lesson.subtitle)}</p>
+      <div class="lesson-takeaway"><strong>核心锦囊：</strong>${escapeHtml(lesson.takeaway)}</div>
+    </header>
+    ${sectionsHtml}
+  `;
+
+  els.lessonArticle.querySelectorAll("[data-dict]").forEach((btn) => {
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      openDictionaryCard(btn.getAttribute("data-dict"));
+    });
+  });
+
+  els.btnLessonPrev.disabled = idx <= 0;
+  els.btnLessonNext.disabled = idx >= LESSONS.length - 1;
+  els.btnLessonNext.textContent = idx >= LESSONS.length - 1 ? "已是最后一课" : "下一课 →";
+}
+
+function syncModeTabs() {
+  const isLearn = state.activeTab === "learn";
+  els.tabLearn.classList.toggle("is-active", isLearn);
+  els.tabLearn.setAttribute("aria-selected", String(isLearn));
+  els.tabPractice.classList.toggle("is-active", !isLearn);
+  els.tabPractice.setAttribute("aria-selected", String(!isLearn));
+
+  els.topbarInner.classList.toggle("is-learn-mode", isLearn);
+  els.learnView.classList.toggle("hidden", !isLearn);
+  els.practiceView.classList.toggle("hidden", isLearn);
+
+  els.progressLabel.classList.toggle("hidden", isLearn);
+  els.progressTrack.classList.toggle("hidden", isLearn);
+  els.topSwitches.classList.toggle("hidden", isLearn);
+  els.btnList.classList.toggle("hidden", isLearn);
+}
+
 function renderAll() {
   applyTheme();
   syncToolbarButtons();
+  syncModeTabs();
+
+  if (state.activeTab === "learn") {
+    renderLearnView();
+    return;
+  }
 
   const activeList = getActiveList();
   const q = getCurrentQuestion();
@@ -932,6 +1046,55 @@ function loadQuestionById(id, { pushHistory = true } = {}) {
    事件绑定与 PWA Service Worker 自动更新监听
    ============================================================ */
 function bindGlobalEvents() {
+  els.tabLearn.addEventListener("click", () => {
+    if (state.activeTab !== "learn") {
+      state.activeTab = "learn";
+      saveState();
+      closeDictionaryCard();
+      renderAll();
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+  });
+
+  els.tabPractice.addEventListener("click", () => {
+    if (state.activeTab !== "practice") {
+      state.activeTab = "practice";
+      saveState();
+      closeDictionaryCard();
+      renderAll();
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+  });
+
+  els.btnLessonPrev.addEventListener("click", () => {
+    const idx = LESSONS.findIndex((l) => l.id === state.currentLessonId);
+    if (idx > 0) {
+      state.currentLessonId = LESSONS[idx - 1].id;
+      saveState();
+      renderLearnView();
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+  });
+
+  els.btnLessonNext.addEventListener("click", () => {
+    const idx = LESSONS.findIndex((l) => l.id === state.currentLessonId);
+    if (idx >= 0 && idx < LESSONS.length - 1) {
+      state.currentLessonId = LESSONS[idx + 1].id;
+      saveState();
+      renderLearnView();
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+  });
+
+  els.btnGoPractice.addEventListener("click", () => {
+    state.activeTab = "practice";
+    saveState();
+    closeDictionaryCard();
+    initRandomSession();
+    renderAll();
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  });
+
   els.btnPlain.addEventListener("click", () => {
     state.showPlain = !state.showPlain;
     saveState();
