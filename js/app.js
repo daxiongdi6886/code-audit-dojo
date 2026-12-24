@@ -2,7 +2,7 @@ import { DICTIONARY, DICT_KEYS_SORTED } from "./dictionary.js";
 import { QUESTIONS } from "./questions.js";
 import { LESSONS } from "./lessons.js";
 
-const APP_VERSION = "v1.4.1";
+const APP_VERSION = "v1.5.0";
 const STORAGE_KEY = "code_audit_dojo_state_v1";
 
 const DEFAULT_STATE = {
@@ -425,14 +425,19 @@ function renderLearnView() {
   const sectionsHtml = lesson.sections
     .map((sec) => {
       const codeLinesHtml = sec.code
-        .map(
-          (line, i) => `
-            <div class="lesson-code-line">
-              <span class="line-no">${i + 1}</span>
-              <span class="lesson-code-text">${highlightCodeText(line)}</span>
+        .map((item, i) => {
+          const lineCode = typeof item === "string" ? item : item.code;
+          const linePlain = typeof item === "string" ? "" : item.plain || "";
+          return `
+            <div class="lesson-code-item">
+              <div class="lesson-code-line">
+                <span class="line-no">${i + 1}</span>
+                <span class="lesson-code-text">${highlightCodeText(lineCode)}</span>
+              </div>
+              ${linePlain ? `<div class="lesson-code-plain">${escapeHtml(linePlain)}</div>` : ""}
             </div>
-          `
-        )
+          `;
+        })
         .join("");
 
       return `

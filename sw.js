@@ -1,4 +1,4 @@
-const CACHE_VERSION = "code-audit-dojo-v1.4.1";
+const CACHE_VERSION = "code-audit-dojo-v1.5.0";
 const PRECACHE_ASSETS = [
   "./",
   "./index.html",
