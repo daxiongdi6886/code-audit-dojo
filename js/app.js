@@ -1,6 +1,7 @@
 import { DICTIONARY, DICT_KEYS_SORTED } from "./dictionary.js";
 import { QUESTIONS } from "./questions.js";
 
+const APP_VERSION = "v1.0.4";
 const STORAGE_KEY = "code_audit_dojo_state_v1";
 
 const DEFAULT_STATE = {
@@ -771,7 +772,7 @@ function closeDictionaryCard() {
    题库目录抽屉与切换题目
    ============================================================ */
 function openListDrawer() {
-  els.drawerStats.textContent = `已通关 ${state.passedIds.length} / ${QUESTIONS.length} 题 · 错题本 ${state.wrongIds.length} 题`;
+  els.drawerStats.textContent = `已通关 ${state.passedIds.length} / ${QUESTIONS.length} 题 · 错题本 ${state.wrongIds.length} 题 · ${APP_VERSION}`;
   els.questionList.innerHTML = QUESTIONS.map((item) => {
     const isCurrent = item.id === state.currentId;
     const isPass = state.passedIds.includes(item.id);
@@ -926,8 +927,9 @@ function registerServiceWorker() {
 
   window.addEventListener("load", () => {
     navigator.serviceWorker
-      .register("./sw.js")
+      .register("./sw.js", { updateViaCache: "none" })
       .then((reg) => {
+        reg.update().catch(() => {});
         reg.addEventListener("updatefound", () => {
           const newWorker = reg.installing;
           if (!newWorker) return;

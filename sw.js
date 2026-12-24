@@ -1,4 +1,4 @@
-const CACHE_VERSION = "code-audit-dojo-v1.0.3";
+const CACHE_VERSION = "code-audit-dojo-v1.0.4";
 const PRECACHE_ASSETS = [
   "./",
   "./index.html",
@@ -12,7 +12,15 @@ const PRECACHE_ASSETS = [
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
-    caches.open(CACHE_VERSION).then((cache) => cache.addAll(PRECACHE_ASSETS))
+    caches.open(CACHE_VERSION).then((cache) =>
+      Promise.all(
+        PRECACHE_ASSETS.map((url) =>
+          fetch(new Request(url, { cache: "reload" }))
+            .then((res) => (res.ok ? cache.put(url, res) : null))
+            .catch(() => null)
+        )
+      )
+    )
   );
   self.skipWaiting();
 });
@@ -43,7 +51,7 @@ self.addEventListener("fetch", (event) => {
     caches.open(CACHE_VERSION).then(async (cache) => {
       const cached = await cache.match(event.request, { ignoreSearch: true });
 
-      const networkPromise = fetch(event.request)
+      const networkPromise = fetch(new Request(event.request, { cache: "no-cache" }))
         .then(async (networkRes) => {
           if (networkRes && networkRes.ok) {
             const clone = networkRes.clone();
