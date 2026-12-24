@@ -2,3 +2,7 @@
 Thumbs.db
 *.log
 .vscode/
+apk/
+android-shell/.gradle/
+android-shell/app/build/
+
